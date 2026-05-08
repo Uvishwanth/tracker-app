@@ -1,7 +1,4 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// Self-Improvement Tracker Schema
 
 generator client {
   provider = "prisma-client-js"
@@ -11,6 +8,7 @@ datasource db {
   provider = "postgresql"
 }
 
+// ── Existing ─────────────────────────────────────────────
 model DailyProgress {
   id        String   @id @default(cuid())
   date      DateTime @unique
@@ -18,4 +16,76 @@ model DailyProgress {
   notes     String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// ── Schedule Blocks (seeded once) ────────────────────────
+model ScheduleBlock {
+  id           String          @id @default(cuid())
+  startTime    String
+  endTime      String
+  label        String
+  category     String          // morning | work | break | flex | mind | evening
+  isDefault    Boolean         @default(true)
+  isFlexible   Boolean         @default(false)   // Park / Client Call toggle
+  flexOptions  String?                           // e.g. "Park Walk,Client Call"
+  isAssignable Boolean         @default(false)   // Work blocks: user sets task
+  hasTimer     Boolean         @default(false)
+  order        Int             @unique
+  createdAt    DateTime        @default(now())
+  dailyLogs    DailyBlockLog[]
+  suddenTasks  SuddenTask[]
+}
+
+// ── Per-day log for each block ────────────────────────────
+model DailyBlockLog {
+  id          String        @id @default(cuid())
+  date        DateTime
+  blockId     String
+  block       ScheduleBlock @relation(fields: [blockId], references: [id])
+  completed   Boolean       @default(false)
+  taskNote    String?       // assigned task for work blocks
+  displaced   Boolean       @default(false)
+  displacedBy String?       // sudden task name that replaced this
+  flexChoice  String?       // "Park" | "Client Call"
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([date, blockId])
+}
+
+// ── Mind / Brain Training ─────────────────────────────────
+model MindTraining {
+  id        String   @id @default(cuid())
+  date      DateTime
+  technique String   // calm_down | number_recall | quit_smoking | quit_addiction
+  done      Boolean  @default(false)
+  note      String?
+  duration  Int?     // minutes
+  punishment String? // The punishment if failed
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([date, technique])
+}
+
+// ── Quick Notes (Google Keep style) ──────────────────────
+model QuickNote {
+  id        String   @id @default(cuid())
+  title     String?
+  body      String
+  color     String   @default("slate")
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ── Sudden Task Capture ───────────────────────────────────
+model SuddenTask {
+  id              String         @id @default(cuid())
+  date            DateTime
+  taskName        String
+  replacedBlockId String?
+  replacedBlock   ScheduleBlock? @relation(fields: [replacedBlockId], references: [id])
+  duration        Int?
+  createdAt       DateTime       @default(now())
 }
