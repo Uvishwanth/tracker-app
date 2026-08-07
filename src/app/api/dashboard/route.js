@@ -1,39 +1,61 @@
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { startOfDay, subDays, format, isSameDay } from 'date-fns'
+import { startOfDay, subDays, format } from 'date-fns'
+
+// Helper to calculate productive hours (excludes "break" slots)
+const getProductiveHoursStats = (slots) => {
+  let scheduledMin = 0
+  let completedMin = 0
+
+  slots.forEach((s) => {
+    const category = (s.category || '').trim().toLowerCase()
+    if (category !== 'break') {
+      const [sH, sM] = s.startTime.split(':').map(Number)
+      const [eH, eM] = s.endTime.split(':').map(Number)
+      const startMin = sH * 60 + sM
+      const endMin = eH * 60 + eM
+      if (endMin > startMin) {
+        const duration = endMin - startMin
+        scheduledMin += duration
+        if (s.completed) {
+          completedMin += duration
+        }
+      }
+    }
+  })
+
+  return {
+    scheduledHrs: Math.round((scheduledMin / 60) * 10) / 10,
+    completedHrs: Math.round((completedMin / 60) * 10) / 10,
+  }
+}
 
 export async function GET() {
   try {
     const today = startOfDay(new Date())
 
-    const last7 = Array.from({ length: 7 }, (_, i) => subDays(today, 6 - i))
-
-    // ── Completion Calculation Helper ───────────────────
+    // Helper to calculate completion stats for a given day
     const getDailyProgress = async (day) => {
-      const scheduleDone = await prisma.dailyBlockLog.count({
-        where: { date: day, completed: true, block: { category: { not: 'mind' } } }
+      const dayStart = startOfDay(day)
+      const slots = await prisma.dynamicSlot.findMany({
+        where: { date: dayStart }
       })
-      const mindDone = await prisma.mindTraining.count({
-        where: { date: day, done: true }
-      })
-      
-      // We need a consistent denominator
-      const scheduleTotal = await prisma.scheduleBlock.count({
-        where: { category: { not: 'mind' } }
-      })
-      // For mind total, we use all unique techniques found in DB + defaults
-      const mindTechs = await prisma.mindTraining.findMany({ distinct: ['technique'], select: { technique: true } })
-      const mindTotal = Math.max(4, mindTechs.length) // At least the 4 defaults
 
-      const total = scheduleTotal + mindTotal
-      const done = scheduleDone + mindDone
+      const total = slots.length
+      const done = slots.filter(s => s.completed).length
+      const prod = getProductiveHoursStats(slots)
+
       return {
         percent: total > 0 ? Math.round((done / total) * 100) : 0,
         done,
-        total
+        total,
+        completedProdHrs: prod.completedHrs,
+        scheduledProdHrs: prod.scheduledHrs
       }
     }
 
+    // ── Weekly Completion (Last 7 Days) ───────────────────
+    const last7 = Array.from({ length: 7 }, (_, i) => subDays(today, 6 - i))
     const weeklyCompletion = await Promise.all(
       last7.map(async (day) => {
         const prog = await getDailyProgress(day)
@@ -45,30 +67,26 @@ export async function GET() {
       })
     )
 
-    // ── Category distribution (last 7 days) ───────────────
-    const blocks = await prisma.scheduleBlock.findMany()
-    const blockMap = Object.fromEntries(blocks.map((b) => [b.id, b]))
-
+    // ── Category Distribution (Last 7 Days) ───────────────
     const weekStart = last7[0]
-    const allLogs = await prisma.dailyBlockLog.findMany({
-      where: { 
-        date: { gte: weekStart, lte: today }, 
-        completed: true,
-        block: { category: { not: 'mind' } }
-      },
+    const completedSlotsWeek = await prisma.dynamicSlot.findMany({
+      where: {
+        date: { gte: weekStart, lte: today },
+        completed: true
+      }
     })
 
     const catCount = {}
-    allLogs.forEach((log) => {
-      const cat = blockMap[log.blockId]?.category || 'other'
+    completedSlotsWeek.forEach((slot) => {
+      const cat = slot.category || 'work'
       catCount[cat] = (catCount[cat] || 0) + 1
     })
     const categoryDistribution = Object.entries(catCount).map(([category, count]) => ({
       category,
-      count,
+      count
     }))
 
-    // ── 30-day trend ─────────────────────────────────────
+    // ── 30-day Trend ─────────────────────────────────────
     const last30 = Array.from({ length: 30 }, (_, i) => subDays(today, 29 - i))
     const monthlyTrend = await Promise.all(
       last30.map(async (day) => {
@@ -76,84 +94,62 @@ export async function GET() {
         return {
           day: format(day, 'dd'),
           date: format(day, 'MM/dd'),
-          percent: prog.percent,
+          percent: prog.percent
         }
       })
     )
 
-    // ── Mind training streaks (Dynamic) ───────────────────
-    const uniqueTechRecords = await prisma.mindTraining.findMany({
-      distinct: ['technique'],
-      select: { technique: true }
+    // ── Today Stats ───────────────────────────────────────
+    const todaySlots = await prisma.dynamicSlot.findMany({
+      where: { date: today }
     })
-    const techSet = new Set([
-      'calm_down', 'number_recall', 'quit_smoking', 'quit_addiction',
-      ...uniqueTechRecords.map(t => t.technique.toLowerCase().replace(/\s+/g, '_'))
-    ])
-    const techniques = Array.from(techSet)
-    const NAME_MAP = {
-      calm_down: 'Calm Down',
-      number_recall: 'Number Recall',
-      quit_smoking: 'Quit Smoking',
-      quit_addiction: 'Quit Addiction'
-    }
-
-    const mindScores = await Promise.all(
-      techniques.map(async (technique) => {
-        // Query both normalized and original names to be safe
-        const records = await prisma.mindTraining.findMany({
-          where: { 
-            OR: [
-              { technique },
-              { technique: technique.replace(/_/g, ' ') }
-            ],
-            done: true 
-          },
-          orderBy: { date: 'desc' },
-          take: 90,
-        })
-        let streak = 0
-        let check = startOfDay(new Date())
-        for (const r of records) {
-          const rDay = startOfDay(new Date(r.date))
-          if (isSameDay(rDay, check)) { streak++; check = subDays(check, 1) }
-          else if (rDay < check) break
-        }
-        return {
-          technique: NAME_MAP[technique] || technique.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
-          streak,
-          score: Math.min(streak * 15, 100),
-        }
-      })
-    )
-
-    // ── Today stats ───────────────────────────────────────
     const todayProg = await getDailyProgress(today)
     const todayPercent = todayProg.percent
+    const todayProd = getProductiveHoursStats(todaySlots)
 
-    const weekAvg = Math.round(weeklyCompletion.reduce((s, d) => s + d.percent, 0) / 7)
+    const weekAvg = weeklyCompletion.length > 0 
+      ? Math.round(weeklyCompletion.reduce((sum, d) => sum + d.percent, 0) / weeklyCompletion.length)
+      : 0
 
-    // current streak (consecutive days with >50% done)
+    // Current Streak: consecutive days (going backwards) with >=50% completion
     let currentStreak = 0
     for (const d of [...last30].reverse()) {
       const prog = await getDailyProgress(d)
-      if (prog.percent >= 50) currentStreak++
-      else break
+      if (prog.total > 0 && prog.percent >= 50) {
+        currentStreak++
+      } else if (prog.total > 0) {
+        break // Broke the streak on a scheduled day
+      }
     }
 
-    const totalDone = await prisma.dailyBlockLog.count({ 
-      where: { 
-        completed: true,
-        block: { category: { not: 'mind' } }
-      } 
-    }) + await prisma.mindTraining.count({ where: { done: true } })
+    const totalDone = await prisma.dynamicSlot.count({
+      where: { completed: true }
+    })
+
+    // ── Pending Tasks from previous days ───────────────────
+    const pendingSlots = await prisma.dynamicSlot.findMany({
+      where: {
+        date: { lt: today },
+        completed: false
+      },
+      orderBy: { date: 'asc' }
+    })
+
+    const pendingTasks = pendingSlots.map(s => ({
+      id: s.id,
+      taskName: s.taskName,
+      dateString: format(s.date, 'yyyy-MM-dd'),
+      timeString: `${s.startTime} - ${s.endTime}`,
+      category: s.category
+    }))
 
     return NextResponse.json({
       weeklyCompletion,
       categoryDistribution,
       monthlyTrend,
-      mindScores,
-      stats: { todayPercent, weekAvg, currentStreak, totalDone },
+      mindScores: [],
+      stats: { todayPercent, weekAvg, currentStreak, totalDone, todayProd },
+      pendingTasks
     })
   } catch (e) {
     return NextResponse.json({ error: e.message }, { status: 500 })

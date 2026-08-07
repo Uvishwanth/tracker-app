@@ -75,6 +75,8 @@ model QuickNote {
   body      String
   color     String   @default("slate")
   pinned    Boolean  @default(false)
+  column    String   @default("Ideas") // Kanban column: e.g. "Ideas", "Todo", "In Progress", "Done"
+  order     Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -89,3 +91,47 @@ model SuddenTask {
   duration        Int?
   createdAt       DateTime       @default(now())
 }
+
+// ── Dynamic Schedule Slot ──────────────────────────────────
+model DynamicSlot {
+  id          String   @id @default(cuid())
+  date        DateTime
+  startTime   String
+  endTime     String
+  taskName    String
+  completed   Boolean  @default(false)
+  category    String   @default("work")
+  description String?
+  priority    String   @default("medium") // low | medium | high
+  progress    Int      @default(0)        // 0 to 100
+  subtasks    String?                     // Serialized JSON of subtasks checklist
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model CustomCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  color     String   // e.g. hex color or CSS variable key
+  createdAt DateTime @default(now())
+}
+
+model Habit {
+  id        String          @id @default(cuid())
+  name      String          @unique
+  type      String          @default("habit") // habit | disciplinary
+  createdAt DateTime        @default(now())
+  logs      DailyHabitLog[]
+}
+
+model DailyHabitLog {
+  id        String   @id @default(cuid())
+  date      DateTime
+  habitId   String
+  habit     Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  completed Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([date, habitId])
+}
+

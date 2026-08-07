@@ -24,26 +24,27 @@ function NoteCard({ note, onPin, onEdit, onDelete }) {
       onClick={() => onEdit(note)}
     >
       {note.pinned && (
-        <div style={{ position: 'absolute', top: 10, right: 10, color: '#6366f1', opacity: 0.7 }}>
+        <div style={{ position: 'absolute', top: 10, right: 10, color: 'var(--primary-lt)', opacity: 0.8 }}>
           <Pin size={13} />
         </div>
       )}
 
       {note.title && <div className="note-title">{note.title}</div>}
-      <div className="note-body" style={{ maxHeight: 200, overflow: 'hidden' }}>
+      <div className="note-body" style={{ maxHeight: 150, overflow: 'hidden' }}>
         {note.body}
       </div>
 
-      <div className="note-footer">
-        <span className="note-time">{timeAgo}</span>
-        <div className="note-actions" onClick={(e) => e.stopPropagation()}>
+      <div className="note-footer" onClick={(e) => e.stopPropagation()}>
+        <span className="note-time" style={{ fontSize: '0.7rem' }}>{timeAgo}</span>
+        
+        <div className="note-actions">
           <button
             id={`note-pin-${note.id}`}
             className="icon-btn"
             title={note.pinned ? 'Unpin' : 'Pin'}
             onClick={() => onPin(note.id, !note.pinned)}
           >
-            {note.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+            {note.pinned ? <PinOff size={13} /> : <Pin size={13} />}
           </button>
           <button
             id={`note-edit-${note.id}`}
@@ -51,7 +52,7 @@ function NoteCard({ note, onPin, onEdit, onDelete }) {
             title="Edit"
             onClick={() => onEdit(note)}
           >
-            <Edit2 size={14} />
+            <Edit2 size={13} />
           </button>
           <button
             id={`note-delete-${note.id}`}
@@ -60,7 +61,7 @@ function NoteCard({ note, onPin, onEdit, onDelete }) {
             style={{ color: 'var(--danger)' }}
             onClick={() => onDelete(note.id)}
           >
-            <Trash2 size={14} />
+            <Trash2 size={13} />
           </button>
         </div>
       </div>

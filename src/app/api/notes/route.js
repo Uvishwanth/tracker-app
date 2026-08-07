@@ -5,7 +5,7 @@ import prisma from '@/lib/prisma'
 export async function GET() {
   try {
     const notes = await prisma.quickNote.findMany({
-      orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
+      orderBy: [{ pinned: 'desc' }, { order: 'asc' }, { updatedAt: 'desc' }],
     })
     return NextResponse.json(notes)
   } catch (e) {

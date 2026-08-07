@@ -1,8 +1,9 @@
 'use client'
 
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, Timer, StickyNote, Calendar } from 'lucide-react'
+import { LayoutDashboard, Timer, StickyNote } from 'lucide-react'
 import { format } from 'date-fns'
 
 const tabs = [
@@ -14,6 +15,10 @@ const tabs = [
 export default function TabNav() {
   const pathname = usePathname()
   const today = format(new Date(), 'EEE, MMM d')
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', 'dark')
+  }, [])
 
   return (
     <nav className="tab-nav">
@@ -40,7 +45,9 @@ export default function TabNav() {
           })}
         </div>
 
-        <div className="nav-date">{today}</div>
+        <div className="nav-right" style={{ display: 'flex', alignItems: 'center' }}>
+          <div className="nav-date">{today}</div>
+        </div>
       </div>
     </nav>
   )

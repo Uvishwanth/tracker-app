@@ -7,10 +7,16 @@ import {
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null
+  const item = payload[0].payload
   return (
     <div style={{ background: '#0f0f1c', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, padding: '0.6rem 0.9rem' }}>
       <p style={{ fontSize: '0.8rem', color: '#94a3b8', marginBottom: 2 }}>{label}</p>
-      <p style={{ fontSize: '1rem', fontWeight: 700, color: '#818cf8' }}>{payload[0].value}%</p>
+      <p style={{ fontSize: '0.95rem', fontWeight: 700, color: '#818cf8', marginBottom: 4 }}>Completion: {item.percent}%</p>
+      {item.scheduledProdHrs !== undefined && (
+        <p style={{ fontSize: '0.8rem', color: 'var(--success)', margin: 0 }}>
+          Productive: <strong>{item.completedProdHrs} / {item.scheduledProdHrs} hrs</strong>
+        </p>
+      )}
     </div>
   )
 }
